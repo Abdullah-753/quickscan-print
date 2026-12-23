@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickScan Print — Instant QR Print &amp; Pay</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body data-page="portal">
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-icon">🖨️</span>
+        <span>QuickScan Print</span>
+      </a>
+      <div class="topbar-actions">
+        <span id="demo-badge" class="demo-pill hidden">DEMO MODE</span>
+        <a href="admin.html" class="btn btn-ghost btn-sm" title="Super Admin Portal">Admin</a>
+        <button id="btn-switch-customer" type="button" class="btn btn-outline btn-sm hidden">Customer View</button>
+        <button id="btn-partner-login" type="button" class="btn btn-outline btn-sm">Partner Login</button>
+        <button id="btn-logout" type="button" class="btn btn-outline btn-sm hidden">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ====================================================================== -->
+  <!-- 1. CUSTOMER PORTAL VIEW                                                -->
+  <!-- ====================================================================== -->
+  <main id="customer-view" class="customer-container">
+    <!-- Active Shop Banner -->
+    <section class="shop-banner">
+      <h1 id="customer-shop-name">Loading print shop...</h1>
+      <div id="customer-shop-status" style="font-size:0.86rem;opacity:0.88;">
+        Scan, upload, pay via UPI &amp; pick up with your 4-digit PIN
+      </div>
+      <div class="shop-meta" id="customer-shop-rates"></div>
+    </section>
+
+    <!-- Inactive Shop Notice -->
+    <section id="shop-inactive-card" class="card hidden">
+      <h2 class="card-title">Shop Currently Paused</h2>
+      <p style="color:var(--text-muted);margin:0.5rem 0 0;">
+        This print counter is temporarily offline. Please check with the shopkeeper or scan another counter's QR code.
+      </p>
+    </section>
+
+    <!-- Customer Order Form -->
+    <section id="order-form-card" class="card">
+      <form id="print-order-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="customer-name">Your Name</label>
+          <input
+            id="customer-name"
+            type="text"
+            class="input"
+            placeholder="e.g. Aarav Sharma"
+            maxlength="60"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Upload Documents (PDF, PNG, JPG — max 25MB each)</label>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select files to print">
+            <div class="dropzone-icon">📄</div>
+            <div class="dropzone-title">Tap to select files or drag &amp; drop</div>
+            <div class="dropzone-sub">Multi-file supported • Auto-detects PDF page count</div>
+            <input
+              id="file-input"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+              multiple
+              class="hidden"
+            />
+          </div>
+          <div id="file-list" class="file-list"></div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Copies</label>
+            <div class="stepper">
+              <button type="button" id="btn-copies-dec" aria-label="Decrease copies">−</button>
+              <span id="copies-value">1</span>
+              <button type="button" id="btn-copies-inc" aria-label="Increase copies">+</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Total Pages (All Files)</label>
+            <div style="font-size:1.2rem;font-weight:800;padding-top:0.3rem;" id="total-pages-display">0 pages</div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Color Mode</label>
+          <div class="option-grid">
+            <button type="button" class="option-card active" data-color="false" id="opt-bw">
+              <div class="option-title">⬛ Black &amp; White</div>
+              <div class="option-sub" id="opt-bw-rate">₹2.00 / page</div>
+            </button>
+            <button type="button" class="option-card" data-color="true" id="opt-color">
+              <div class="option-title">🎨 Full Color</div>
+              <div class="option-sub" id="opt-color-rate">₹10.00 / page</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Print Sides</label>
+          <div class="option-grid">
+            <button type="button" class="option-card active" data-duplex="false" id="opt-single">
+              <div class="option-title">📄 Single-Sided</div>
+              <div class="option-sub">Standard 1-side per sheet</div>
+            </button>
+            <button type="button" class="option-card" data-duplex="true" id="opt-duplex">
+              <div class="option-title">📑 Double-Sided</div>
+              <div class="option-sub" id="opt-duplex-rate">Save ₹0.50 / page</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="price-box">
+          <div>
+            <div style="font-weight:700;font-size:0.95rem;">Total Payable</div>
+            <div id="price-breakdown" style="font-size:0.78rem;color:var(--text-muted);">Add files to calculate</div>
+          </div>
+          <div class="price-total" id="price-total">₹0.00</div>
+        </div>
+
+        <button type="submit" id="btn-submit-order" class="btn btn-primary btn-lg" disabled>
+          Submit &amp; Generate UPI Pay QR
+        </button>
+      </form>
+    </section>
+
+    <!-- Post-Order Confirmation & UPI Payment Card -->
+    <section id="order-success-card" class="card hidden">
+      <div class="card-header">
+        <h2 class="card-title">Order Sent!</h2>
+        <span id="live-status-badge" class="badge badge-queued">Queued</span>
+      </div>
+
+      <div class="pin-hero">
+        <div style="font-size:0.8rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Your 4-Digit Pickup PIN</div>
+        <div class="pin-code" id="order-pickup-pin">0000</div>
+        <div id="order-summary-text" style="font-size:0.84rem;color:var(--text-muted);"></div>
+      </div>
+
+      <div class="upi-qr-wrap">
+        <div style="font-weight:700;font-size:0.95rem;">Scan or Tap to Pay via UPI</div>
+        <div id="upi-qr-container" class="upi-qr-box"></div>
+        <div id="upi-pay-info" style="font-size:0.82rem;color:var(--text-muted);"></div>
+        <a id="upi-deeplink-btn" href="#" class="btn btn-success btn-lg">
+          Pay ₹0.00 via GPay / PhonePe / Paytm
+        </a>
+      </div>
+
+      <button type="button" id="btn-new-order" class="btn btn-outline btn-lg">
+        Place Another Order
+      </button>
+    </section>
+  </main>
+
+  <!-- ====================================================================== -->
+  <!-- 2. SHOPKEEPER DASHBOARD VIEW                                           -->
+  <!-- ====================================================================== -->
+  <main id="shopkeeper-view" class="dashboard-container hidden">
+    <div id="dash-suspended-banner" class="card hidden" style="border-color:var(--danger);background:var(--danger-soft);color:#991b1b;">
+      <strong>Service Suspended — Commission Payment Overdue</strong>
+      <div id="dash-suspended-text" style="font-size:0.86rem;margin-top:0.25rem;">
+        Your storefront QR is paused until your pending platform commission is settled with the Super Admin.
+      </div>
+    </div>
+
+    <div class="dash-header no-print">
+      <div>
+        <h1 style="margin:0;font-size:1.4rem;font-weight:800;" id="dash-shop-title">Shopkeeper Dashboard</h1>
+        <div style="font-size:0.85rem;color:var(--text-muted);" id="dash-shop-subtitle">Live Print Queue &amp; Counter Earnings</div>
+      </div>
+
+      <div class="dash-tabs">
+        <label class="toggle-label" title="Automatically print jobs under auto-approve limit on arrival">
+          <input type="checkbox" id="toggle-auto-print" />
+          <span>Auto-Print (≤ <span id="auto-limit-label">15</span> pgs)</span>
+        </label>
+
+        <select id="revenue-filter" class="input" style="width:auto;padding:0.45rem 0.75rem;font-size:0.86rem;font-weight:600;">
+          <option value="today">Today</option>
+          <option value="week">Last 7 Days</option>
+          <option value="all">All Time</option>
+        </select>
+
+        <button type="button" class="btn btn-primary btn-sm" id="tab-queue-btn">Queue &amp; Print</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tab-settings-btn">Settings &amp; QR Standee</button>
+      </div>
+    </div>
+
+    <!-- Revenue & 10% Commission Tracker -->
+    <section class="kpi-grid no-print">
+      <div class="kpi-card">
+        <div class="kpi-label">Gross Revenue</div>
+        <div class="kpi-value" id="kpi-gross">₹0.00</div>
+        <div class="kpi-sub" id="kpi-orders-count">0 completed/queued jobs</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">10% Commission Due</div>
+        <div class="kpi-value" style="color:var(--warning);" id="kpi-commission">₹0.00</div>
+        <div class="kpi-sub">Platform fee (10% of gross)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">90% Net Earnings</div>
+        <div class="kpi-value" style="color:var(--success);" id="kpi-net">₹0.00</div>
+        <div class="kpi-sub">Your take-home revenue</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pages Printed</div>
+        <div class="kpi-value" id="kpi-pages">0</div>
+        <div class="kpi-sub" id="kpi-pages-split">B&amp;W: 0 • Color: 0</div>
+      </div>
+    </section>
+
+    <!-- Tab 1: Split-Screen Queue & Embedded Document Viewer -->
+    <section id="dash-queue-section" class="split-grid no-print">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header">
+          <h2 class="card-title">Live Print Queue</h2>
+          <span class="badge badge-queued" id="queue-count-badge">0 active</span>
+        </div>
+        <div id="queue-list" class="queue-list"></div>
+      </div>
+
+      <div class="viewer-panel">
+        <div class="viewer-toolbar">
+          <div>
+            <strong id="viewer-job-title">No Document Selected</strong>
+            <div id="viewer-job-meta" style="font-size:0.78rem;color:var(--text-muted);">Select any job from the queue to preview &amp; print</div>
+          </div>
+          <button type="button" id="btn-print-iframe" class="btn btn-primary btn-sm" disabled>
+            🖨️ Send Directly to Printer
+          </button>
+        </div>
+        <div id="viewer-tabs" class="viewer-tabs hidden"></div>
+        <div id="viewer-empty" class="viewer-empty">
+          <div>
+            <div style="font-size:2.2rem;margin-bottom:0.4rem;">📑</div>
+            <div style="font-weight:700;">Split-Screen Document Viewer</div>
+            <div style="font-size:0.85rem;margin-top:0.25rem;">Click <strong>View</strong> or <strong>Approve &amp; Print</strong> on a job to inspect files without leaving the queue.</div>
+          </div>
+        </div>
+        <iframe id="viewer-iframe" class="viewer-frame hidden" title="Document Preview"></iframe>
+      </div>
+    </section>
+
+    <!-- Tab 2: Shop Settings & Printable QR Standee -->
+    <section id="dash-settings-section" class="hidden">
+      <div class="form-grid-2">
+        <div class="card no-print">
+          <div class="card-header">
+            <h2 class="card-title">Shop Settings &amp; Pricing</h2>
+          </div>
+          <form id="shop-settings-form">
+            <div class="form-group">
+              <label class="form-label" for="set-shop-name">Shop Name</label>
+              <input id="set-shop-name" type="text" class="input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-upi-id">UPI ID (VPA)</label>
+              <input id="set-upi-id" type="text" class="input" placeholder="yourname@okicici" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="set-bw-price">B&amp;W Price (₹/pg)</label>
+                <input id="set-bw-price" type="number" step="0.1" min="0.5" class="input" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-color-price">Color Price (₹/pg)</label>
+                <input id="set-color-price" type="number" step="0.1" min="1" class="input" required />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="set-duplex-discount">Duplex Discount (₹/pg)</label>
+                <input id="set-duplex-discount" type="number" step="0.1" min="0" class="input" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-auto-limit">Auto-Approve Limit (max 15 pgs)</label>
+                <input id="set-auto-limit" type="number" step="1" min="0" max="15" class="input" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg">Save Shop Settings</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header no-print">
+            <h2 class="card-title">Printable Counter QR Standee</h2>
+            <button type="button" id="btn-print-standee" class="btn btn-outline btn-sm">🖨️ Print Standee</button>
+          </div>
+          <div class="standee-box">
+            <div style="font-size:0.8rem;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.06em;">QuickScan Print</div>
+            <h2 id="standee-shop-name" style="margin:0.35rem 0 0.25rem;font-size:1.35rem;">Shop Name</h2>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 1rem;">Scan QR to Upload PDFs &amp; Pay via UPI</p>
+            <div id="standee-qr-container" style="display:inline-block;padding:0.6rem;border:1px solid var(--border);border-radius:10px;"></div>
+            <div id="standee-url-text" style="font-size:0.72rem;color:var(--text-muted);word-break:break-all;margin-top:0.85rem;"></div>
+          </div>
+          <div class="no-print" style="text-align:center;margin-top:0.85rem;">
+            <button type="button" id="btn-copy-shop-url" class="btn btn-outline btn-sm">Copy Customer Link</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================== -->
+  <!-- PARTNER LOGIN MODAL                                                    -->
+  <!-- ====================================================================== -->
+  <div id="login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2 id="login-modal-title" class="card-title">Shopkeeper Partner Login</h2>
+        <button type="button" id="btn-close-login" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+      <form id="partner-login-form">
+        <div class="form-group">
+          <label class="form-label" for="login-email">Email</label>
+          <input id="login-email" type="email" class="input" placeholder="shopkeeper@example.com" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password</label>
+          <input id="login-password" type="password" class="input" placeholder="••••••••" required />
+        </div>
+        <div id="login-demo-hint" class="form-hint hidden" style="margin-bottom:0.85rem;color:var(--warning);font-weight:600;">
+          Demo Mode: Enter any email &amp; password (or click Sign In) to preview the Shopkeeper Dashboard.
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="btn-login-submit">Sign In to Dashboard</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- CUSTOMER FILE PREVIEW MODAL                                            -->
+  <!-- ====================================================================== -->
+  <div id="preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+    <div class="modal-card" style="max-width:760px;">
+      <div class="card-header">
+        <h2 id="preview-modal-title" class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">File Preview</h2>
+        <button type="button" id="btn-close-preview" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+      <div id="preview-modal-body" style="background:#f1f5f9;border-radius:10px;overflow:hidden;min-height:360px;display:grid;place-items:center;">
+        <iframe id="customer-preview-iframe" class="hidden" style="width:100%;height:65vh;border:none;" title="Customer File Preview"></iframe>
+        <img id="customer-preview-img" class="hidden" style="max-width:100%;max-height:65vh;object-fit:contain;" alt="Uploaded file preview" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="app.js"></script>
+</body>
+</html>

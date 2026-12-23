@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickScan Print — Super Admin Portal</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body data-page="admin">
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-icon">🛡️</span>
+        <span>QuickScan Super Admin</span>
+      </a>
+      <div class="topbar-actions">
+        <span id="demo-badge" class="demo-pill hidden">DEMO MODE</span>
+        <a href="index.html" class="btn btn-outline btn-sm">Back to Portal</a>
+        <button id="btn-admin-logout" type="button" class="btn btn-outline btn-sm hidden">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard-container">
+    <!-- Admin Login Gate -->
+    <section id="admin-login-card" class="card" style="max-width:440px;margin:2.5rem auto;">
+      <div class="card-header">
+        <h1 class="card-title">Super Admin Sign In</h1>
+      </div>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin-top:0;">
+        Protected by Supabase Auth &amp; <code>admin_users</code> verification.
+      </p>
+      <form id="admin-login-form">
+        <div class="form-group">
+          <label class="form-label" for="admin-email">Admin Email</label>
+          <input id="admin-email" type="email" class="input" placeholder="admin@quickscan.in" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="admin-password">Password</label>
+          <input id="admin-password" type="password" class="input" placeholder="••••••••" required />
+        </div>
+        <div id="admin-demo-hint" class="form-hint hidden" style="margin-bottom:0.85rem;color:var(--warning);font-weight:600;">
+          Demo Mode: Enter any email &amp; password (or click Sign In) to access the Super Admin Portal.
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg">Sign In as Super Admin</button>
+      </form>
+    </section>
+
+    <!-- Admin Dashboard -->
+    <section id="admin-dashboard" class="hidden">
+      <div class="dash-header">
+        <div>
+          <h1 style="margin:0;font-size:1.45rem;font-weight:800;">Platform Overview</h1>
+          <div style="font-size:0.85rem;color:var(--text-muted);">Manage print partners, onboarding, GMV &amp; 10% platform commission</div>
+        </div>
+        <button type="button" id="btn-admin-refresh" class="btn btn-outline btn-sm">↻ Refresh Data</button>
+      </div>
+
+      <!-- Platform KPIs -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Platform GMV</div>
+          <div class="kpi-value" id="admin-kpi-gmv">₹0.00</div>
+          <div class="kpi-sub">Total gross print volume</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">10% Commission Earned</div>
+          <div class="kpi-value" style="color:var(--success);" id="admin-kpi-commission">₹0.00</div>
+          <div class="kpi-sub">Across all print shops</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Shops</div>
+          <div class="kpi-value" id="admin-kpi-active-shops">0 / 0</div>
+          <div class="kpi-sub">Live QR counters</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Orders</div>
+          <div class="kpi-value" id="admin-kpi-orders">0</div>
+          <div class="kpi-sub">All-time print jobs</div>
+        </div>
+      </section>
+
+      <!-- Shops Directory & Onboarding Form -->
+      <div class="split-grid" style="grid-template-columns:1fr;gap:1rem;">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Registered Print Shops</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Shop &amp; Slug</th>
+                  <th>QR Link</th>
+                  <th>Rates (B&amp;W / Color)</th>
+                  <th>Orders / GMV</th>
+                  <th>10% Commission Due</th>
+                  <th>Billing Cycle</th>
+                  <th>Payment &amp; Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-shops-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="max-width:680px;">
+          <div class="card-header">
+            <h2 class="card-title">Onboard New Print Shop</h2>
+          </div>
+          <form id="admin-create-shop-form">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="new-shop-name">Shop Name</label>
+                <input id="new-shop-name" type="text" class="input" placeholder="e.g. Hostel Block B Prints" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="new-shop-slug">URL Slug (unique)</label>
+                <input id="new-shop-slug" type="text" class="input" placeholder="hostel-b-prints" required />
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="new-shop-upi">Shop UPI ID</label>
+                <input id="new-shop-upi" type="text" class="input" placeholder="shopkeeper@okaxis" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="new-shop-owner">Owner Auth UID</label>
+                <input id="new-shop-owner" type="text" class="input" placeholder="Supabase Auth User UUID" required />
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="new-shop-bw">B&amp;W Rate (₹/page)</label>
+                <input id="new-shop-bw" type="number" step="0.1" min="0.5" value="2.0" class="input" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="new-shop-color">Color Rate (₹/page)</label>
+                <input id="new-shop-color" type="number" step="0.1" min="1" value="10.0" class="input" required />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="new-shop-billing">Commission Billing Cycle</label>
+              <select id="new-shop-billing" class="input">
+                <option value="weekly">Weekly (Every 7 Days)</option>
+                <option value="bi-monthly">Bi-Monthly (Every 15 Days)</option>
+                <option value="monthly" selected>Monthly (Every 30 Days)</option>
+              </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg">Create &amp; Activate Shop</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="app.js"></script>
+</body>
+</html>
