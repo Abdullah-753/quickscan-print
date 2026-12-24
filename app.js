@@ -664,10 +664,10 @@
 
   let activePreviewObjectUrl = null;
 
-  function openCustomerFilePreview(item) {
+  async function openCustomerFilePreview(item) {
     const modal = document.getElementById('preview-modal');
     const titleEl = document.getElementById('preview-modal-title');
-    const iframe = document.getElementById('customer-preview-iframe');
+    const pdfContainer = document.getElementById('customer-preview-pdf-pages');
     const img = document.getElementById('customer-preview-img');
     if (!modal || !item?.file) return;
 
@@ -676,32 +676,67 @@
       activePreviewObjectUrl = null;
     }
 
-    const objUrl = URL.createObjectURL(item.file);
-    activePreviewObjectUrl = objUrl;
     titleEl.textContent = item.name;
-
     const isPdf = item.file.type === 'application/pdf' || item.name.toLowerCase().endsWith('.pdf');
+
     if (isPdf) {
       img.classList.add('hidden');
       img.src = '';
-      iframe.classList.remove('hidden');
-      iframe.src = objUrl;
+      pdfContainer.classList.remove('hidden');
+      pdfContainer.innerHTML = '<div style="padding:1.5rem;color:var(--text-muted);font-size:0.88rem;">Rendering PDF preview...</div>';
+      modal.classList.remove('hidden');
+
+      try {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+          const buffer = await item.file.arrayBuffer();
+          const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+          pdfContainer.innerHTML = '';
+          const maxPages = Math.min(pdf.numPages, 15);
+          for (let pageNum = 1; pageNum <= maxPages; pageNum += 1) {
+            const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1.3 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            canvas.style.maxWidth = '100%';
+            canvas.style.height = 'auto';
+            canvas.style.borderRadius = '8px';
+            canvas.style.boxShadow = '0 2px 8px rgba(15,23,42,0.1)';
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+            pdfContainer.appendChild(canvas);
+          }
+          if (pdf.numPages > maxPages) {
+            const note = document.createElement('div');
+            note.style.cssText = 'font-size:0.8rem;color:var(--text-muted);padding:0.5rem;';
+            note.textContent = `Showing first ${maxPages} of ${pdf.numPages} pages.`;
+            pdfContainer.appendChild(note);
+          }
+        } else {
+          pdfContainer.innerHTML = '<div style="padding:1.5rem;color:var(--text-muted);">PDF preview unavailable.</div>';
+        }
+      } catch (err) {
+        console.error(err);
+        pdfContainer.innerHTML = '<div style="padding:1.5rem;color:var(--danger);">Could not render PDF preview.</div>';
+      }
     } else {
-      iframe.classList.add('hidden');
-      iframe.src = 'about:blank';
+      pdfContainer.classList.add('hidden');
+      pdfContainer.innerHTML = '';
+      const objUrl = URL.createObjectURL(item.file);
+      activePreviewObjectUrl = objUrl;
       img.classList.remove('hidden');
       img.src = objUrl;
+      modal.classList.remove('hidden');
     }
-
-    modal.classList.remove('hidden');
   }
 
   function closeCustomerFilePreview() {
     const modal = document.getElementById('preview-modal');
-    const iframe = document.getElementById('customer-preview-iframe');
+    const pdfContainer = document.getElementById('customer-preview-pdf-pages');
     const img = document.getElementById('customer-preview-img');
     if (modal) modal.classList.add('hidden');
-    if (iframe) iframe.src = 'about:blank';
+    if (pdfContainer) pdfContainer.innerHTML = '';
     if (img) img.src = '';
     if (activePreviewObjectUrl) {
       URL.revokeObjectURL(activePreviewObjectUrl);
