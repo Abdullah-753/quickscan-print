@@ -1683,7 +1683,9 @@
     loadFileIntoIframe(files[0], triggerPrint);
   }
 
-  function loadFileIntoIframe(fileObj, triggerPrint) {
+  let activeViewerBlobUrl = null;
+
+  async function loadFileIntoIframe(fileObj, triggerPrint) {
     if (!isSafePreviewUrl(fileObj?.url)) {
       showToast('Blocked unsafe document URL.', 'error');
       return;
@@ -1696,12 +1698,31 @@
     iframe.classList.remove('hidden');
     printBtn.disabled = false;
 
+    if (activeViewerBlobUrl) {
+      URL.revokeObjectURL(activeViewerBlobUrl);
+      activeViewerBlobUrl = null;
+    }
+
+    let targetSrc = fileObj.url;
+    if (targetSrc.startsWith('https://')) {
+      try {
+        const res = await fetch(targetSrc);
+        if (res.ok) {
+          const blob = await res.blob();
+          activeViewerBlobUrl = URL.createObjectURL(blob);
+          targetSrc = activeViewerBlobUrl;
+        }
+      } catch (err) {
+        console.warn('Blob fetch fallback to direct URL:', err);
+      }
+    }
+
     iframe.onload = () => {
       if (triggerPrint) {
-        printViewerIframe();
+        setTimeout(() => printViewerIframe(), 150);
       }
     };
-    iframe.src = fileObj.url;
+    iframe.src = targetSrc;
   }
 
   function printViewerIframe() {
