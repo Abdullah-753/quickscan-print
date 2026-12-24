@@ -18,7 +18,13 @@
   const DEMO_CHANNEL_NAME = 'quickscan_print_demo_sync';
 
   const supabaseClient = (!IS_DEMO && window.supabase)
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true
+        }
+      })
     : null;
 
   const demoChannel = typeof BroadcastChannel !== 'undefined'
@@ -1350,6 +1356,13 @@
 
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
+    const remember = document.getElementById('login-remember')?.checked ?? true;
+
+    if (remember) {
+      localStorage.setItem('quickscan_saved_partner_email', email);
+    } else {
+      localStorage.removeItem('quickscan_saved_partner_email');
+    }
 
     if (IS_DEMO) {
       const data = loadDemoData();
