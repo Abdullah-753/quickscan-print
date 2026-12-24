@@ -790,14 +790,57 @@ th {
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body.printing-standee {
+    background: #fff !important;
+  }
   body.printing-standee .topbar,
   body.printing-standee .no-print {
     display: none !important;
   }
+  body.printing-standee .dashboard-container,
+  body.printing-standee .form-grid-2,
+  body.printing-standee .card {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    display: block !important;
+  }
   body.printing-standee .standee-box {
-    border: 2px solid #000;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 92vh;
+    border: 3px solid #000;
     box-shadow: none;
-    margin-top: 2rem;
+    margin: 0 auto;
+    padding: 3rem 2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  body.printing-standee #standee-shop-name {
+    font-size: 2.5rem !important;
+    margin: 0.75rem 0 0.5rem !important;
+  }
+  body.printing-standee #standee-qr-container {
+    margin: 1.5rem 0;
+    padding: 1.25rem !important;
+  }
+  body.printing-standee #standee-qr-container img,
+  body.printing-standee #standee-qr-container canvas {
+    width: 300px !important;
+    height: 300px !important;
+  }
+  body.printing-standee #standee-url-text {
+    font-size: 0.95rem !important;
+    margin-top: 1rem !important;
   }
 }
 
