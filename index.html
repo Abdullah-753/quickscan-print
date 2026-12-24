@@ -124,6 +124,20 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="form-label">Orientation (Paper: A4)</label>
+          <div class="option-grid">
+            <button type="button" class="option-card active" data-orientation="portrait" id="opt-portrait">
+              <div class="option-title">▯ Portrait</div>
+              <div class="option-sub">Vertical (Standard)</div>
+            </button>
+            <button type="button" class="option-card" data-orientation="landscape" id="opt-landscape">
+              <div class="option-title">▭ Landscape</div>
+              <div class="option-sub">Horizontal (Wide)</div>
+            </button>
+          </div>
+        </div>
+
         <div class="price-box">
           <div>
             <div style="font-weight:700;font-size:0.95rem;">Total Payable</div>
@@ -354,6 +368,60 @@
       <div id="preview-modal-body" style="background:#f1f5f9;border-radius:10px;overflow:hidden;min-height:360px;display:grid;place-items:center;">
         <iframe id="customer-preview-iframe" class="hidden" style="width:100%;height:65vh;border:none;" title="Customer File Preview"></iframe>
         <img id="customer-preview-img" class="hidden" style="max-width:100%;max-height:65vh;object-fit:contain;" alt="Uploaded file preview" />
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- IMAGE CROP & ROTATE MODAL                                              -->
+  <!-- ====================================================================== -->
+  <div id="crop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="crop-modal-title">
+    <div class="modal-card" style="max-width:520px;padding:1.1rem;">
+      <div class="card-header" style="margin-bottom:0.5rem;">
+        <div>
+          <h2 id="crop-modal-title" class="card-title">Crop &amp; rotate photo</h2>
+          <div id="crop-file-name" style="font-size:0.78rem;color:var(--text-muted);"></div>
+        </div>
+        <button type="button" id="btn-close-crop" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+
+      <div class="crop-toolbar">
+        <span class="crop-toolbar-label">Rotate</span>
+        <div style="display:flex;gap:0.4rem;">
+          <button type="button" id="btn-rotate-left" class="btn btn-outline btn-sm" title="Rotate Left 90°">↺</button>
+          <button type="button" id="btn-rotate-right" class="btn btn-outline btn-sm" title="Rotate Right 90°">↻</button>
+        </div>
+        <button type="button" id="btn-crop-reset" class="btn btn-outline btn-sm" style="margin-left:auto;">↺ Reset</button>
+      </div>
+
+      <div class="crop-toolbar" style="margin-bottom:0.75rem;">
+        <span class="crop-toolbar-label">Shape</span>
+        <div class="crop-shape-pills" id="crop-shape-pills">
+          <button type="button" class="btn btn-sm btn-primary" data-ratio="free">Free</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ratio="1">Square</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ratio="0.7778">Passport 35×45</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ratio="0.75">3:4</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ratio="1.3333">4:3</button>
+        </div>
+      </div>
+
+      <div id="crop-stage" class="crop-stage">
+        <canvas id="crop-canvas"></canvas>
+        <div id="crop-box" class="crop-box">
+          <div class="crop-grid-line h1"></div>
+          <div class="crop-grid-line h2"></div>
+          <div class="crop-grid-line v1"></div>
+          <div class="crop-grid-line v2"></div>
+          <div class="crop-handle nw" data-handle="nw"></div>
+          <div class="crop-handle ne" data-handle="ne"></div>
+          <div class="crop-handle sw" data-handle="sw"></div>
+          <div class="crop-handle se" data-handle="se"></div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;margin-top:0.85rem;">
+        <button type="button" id="btn-crop-cancel" class="btn btn-outline">Cancel</button>
+        <button type="button" id="btn-crop-save" class="btn btn-success">✓ Save</button>
       </div>
     </div>
   </div>

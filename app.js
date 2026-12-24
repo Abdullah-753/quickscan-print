@@ -263,6 +263,7 @@
     copies: 1,
     isColor: false,
     isDuplex: false,
+    orientation: 'portrait',
     currentOrder: null,
     orderSubscription: null,
     // Shopkeeper state
@@ -482,6 +483,8 @@
     document.getElementById('opt-color')?.addEventListener('click', () => setColorMode(true));
     document.getElementById('opt-single')?.addEventListener('click', () => setDuplexMode(false));
     document.getElementById('opt-duplex')?.addEventListener('click', () => setDuplexMode(true));
+    document.getElementById('opt-portrait')?.addEventListener('click', () => setOrientationMode('portrait'));
+    document.getElementById('opt-landscape')?.addEventListener('click', () => setOrientationMode('landscape'));
 
     document.getElementById('print-order-form')?.addEventListener('submit', handleOrderSubmit);
     document.getElementById('btn-new-order')?.addEventListener('click', resetCustomerOrderForm);
@@ -489,6 +492,14 @@
     document.getElementById('preview-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'preview-modal') closeCustomerFilePreview();
     });
+
+    bindCropModalEvents();
+  }
+
+  function setOrientationMode(orientation) {
+    state.orientation = orientation;
+    document.getElementById('opt-portrait')?.classList.toggle('active', orientation === 'portrait');
+    document.getElementById('opt-landscape')?.classList.toggle('active', orientation === 'landscape');
   }
 
   function setColorMode(isColor) {
@@ -544,8 +555,14 @@
       return;
     }
 
-    listEl.innerHTML = state.selectedFiles.map((item) => `
+    listEl.innerHTML = state.selectedFiles.map((item) => {
+      const isImage = item.file && item.file.type.startsWith('image/');
+      if (isImage && !item.thumbUrl) {
+        item.thumbUrl = URL.createObjectURL(item.file);
+      }
+      return `
       <div class="file-item" data-file-id="${escapeHtml(item.id)}">
+        ${isImage ? `<img src="${escapeHtml(item.thumbUrl)}" class="file-thumb" alt="" />` : ''}
         <div class="file-info">
           <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="file-size">${formatBytes(item.size)}</div>
@@ -562,6 +579,16 @@
             data-id="${escapeHtml(item.id)}"
             aria-label="Pages for ${escapeHtml(item.name)}"
           />
+          ${isImage ? `
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              data-action="crop-file"
+              data-id="${escapeHtml(item.id)}"
+              title="Crop &amp; Rotate"
+              aria-label="Crop ${escapeHtml(item.name)}"
+            >✂️</button>
+          ` : ''}
           <button
             type="button"
             class="btn btn-outline btn-sm"
@@ -578,7 +605,8 @@
           >✕</button>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     listEl.querySelectorAll('[data-action="edit-pages"]').forEach((input) => {
       input.addEventListener('change', (e) => {
@@ -593,6 +621,14 @@
       });
     });
 
+    listEl.querySelectorAll('[data-action="crop-file"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const id = e.currentTarget.dataset.id;
+        const target = state.selectedFiles.find((f) => f.id === id);
+        if (target) openCropModal(target);
+      });
+    });
+
     listEl.querySelectorAll('[data-action="preview-file"]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const id = e.currentTarget.dataset.id;
@@ -604,6 +640,8 @@
     listEl.querySelectorAll('[data-action="remove-file"]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const id = e.currentTarget.dataset.id;
+        const removing = state.selectedFiles.find((f) => f.id === id);
+        if (removing?.thumbUrl) URL.revokeObjectURL(removing.thumbUrl);
         state.selectedFiles = state.selectedFiles.filter((f) => f.id !== id);
         renderSelectedFiles();
         recalculateCustomerPrice();
@@ -656,6 +694,269 @@
       URL.revokeObjectURL(activePreviewObjectUrl);
       activePreviewObjectUrl = null;
     }
+  }
+
+  // ==========================================================================
+  // 7B. IMAGE CROP & ROTATE EDITOR
+  // ==========================================================================
+  const cropState = {
+    itemId: null,
+    img: null,
+    rotation: 0, // 0, 90, 180, 270
+    aspectRatio: null, // null = free, or number (width / height)
+    // Display rect of the rotated image inside #crop-stage
+    imgRect: { x: 0, y: 0, w: 0, h: 0 },
+    // Crop box in #crop-stage coordinates
+    box: { x: 0, y: 0, w: 0, h: 0 },
+    dragMode: null, // 'move' | 'nw' | 'ne' | 'sw' | 'se'
+    dragStart: { x: 0, y: 0, box: null }
+  };
+
+  function bindCropModalEvents() {
+    document.getElementById('btn-close-crop')?.addEventListener('click', closeCropModal);
+    document.getElementById('btn-crop-cancel')?.addEventListener('click', closeCropModal);
+    document.getElementById('btn-rotate-left')?.addEventListener('click', () => rotateCropImage(-90));
+    document.getElementById('btn-rotate-right')?.addEventListener('click', () => rotateCropImage(90));
+    document.getElementById('btn-crop-reset')?.addEventListener('click', resetCropEditor);
+    document.getElementById('btn-crop-save')?.addEventListener('click', saveCroppedImage);
+
+    document.getElementById('crop-shape-pills')?.querySelectorAll('button[data-ratio]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const raw = e.currentTarget.dataset.ratio;
+        cropState.aspectRatio = raw === 'free' ? null : Number(raw);
+        document.getElementById('crop-shape-pills').querySelectorAll('button').forEach((b) => {
+          b.className = `btn btn-sm ${b === e.currentTarget ? 'btn-primary' : 'btn-outline'}`;
+        });
+        applyAspectRatioToCropBox();
+        updateCropBoxDOM();
+      });
+    });
+
+    const cropBoxEl = document.getElementById('crop-box');
+    cropBoxEl?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const handle = e.target.dataset?.handle;
+      cropState.dragMode = handle || 'move';
+      cropState.dragStart = {
+        x: e.clientX,
+        y: e.clientY,
+        box: { ...cropState.box }
+      };
+      cropBoxEl.setPointerCapture(e.pointerId);
+    });
+
+    window.addEventListener('pointermove', handleCropPointerMove);
+    window.addEventListener('pointerup', () => {
+      cropState.dragMode = null;
+    });
+  }
+
+  function openCropModal(item) {
+    if (!item?.file) return;
+    cropState.itemId = item.id;
+    cropState.rotation = 0;
+    cropState.aspectRatio = null;
+    document.getElementById('crop-file-name').textContent = item.name;
+    document.getElementById('crop-shape-pills')?.querySelectorAll('button').forEach((b, i) => {
+      b.className = `btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}`;
+    });
+
+    const img = new Image();
+    const url = URL.createObjectURL(item.file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      cropState.img = img;
+      document.getElementById('crop-modal').classList.remove('hidden');
+      renderCropStage(true);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      showToast('Could not load image for cropping.', 'error');
+    };
+    img.src = url;
+  }
+
+  function closeCropModal() {
+    document.getElementById('crop-modal')?.classList.add('hidden');
+    cropState.itemId = null;
+    cropState.img = null;
+    cropState.dragMode = null;
+  }
+
+  function rotateCropImage(delta) {
+    cropState.rotation = (cropState.rotation + delta + 360) % 360;
+    renderCropStage(true);
+  }
+
+  function resetCropEditor() {
+    cropState.rotation = 0;
+    cropState.aspectRatio = null;
+    document.getElementById('crop-shape-pills')?.querySelectorAll('button').forEach((b, i) => {
+      b.className = `btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}`;
+    });
+    renderCropStage(true);
+  }
+
+  function renderCropStage(resetBox = false) {
+    const stage = document.getElementById('crop-stage');
+    const canvas = document.getElementById('crop-canvas');
+    if (!stage || !canvas || !cropState.img) return;
+
+    const stageW = stage.clientWidth || 460;
+    const stageH = stage.clientHeight || 360;
+    const isSwapped = cropState.rotation === 90 || cropState.rotation === 270;
+    const natW = isSwapped ? cropState.img.naturalHeight : cropState.img.naturalWidth;
+    const natH = isSwapped ? cropState.img.naturalWidth : cropState.img.naturalHeight;
+
+    const scale = Math.min((stageW - 16) / natW, (stageH - 16) / natH);
+    const drawW = Math.max(40, Math.round(natW * scale));
+    const drawH = Math.max(40, Math.round(natH * scale));
+
+    canvas.width = drawW;
+    canvas.height = drawH;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, drawW, drawH);
+    ctx.save();
+    ctx.translate(drawW / 2, drawH / 2);
+    ctx.rotate((cropState.rotation * Math.PI) / 180);
+    const imgDrawW = isSwapped ? drawH : drawW;
+    const imgDrawH = isSwapped ? drawW : drawH;
+    ctx.drawImage(cropState.img, -imgDrawW / 2, -imgDrawH / 2, imgDrawW, imgDrawH);
+    ctx.restore();
+
+    const offsetX = Math.round((stageW - drawW) / 2);
+    const offsetY = Math.round((stageH - drawH) / 2);
+    cropState.imgRect = { x: offsetX, y: offsetY, w: drawW, h: drawH };
+
+    if (resetBox) {
+      cropState.box = { x: offsetX, y: offsetY, w: drawW, h: drawH };
+      applyAspectRatioToCropBox();
+    }
+    updateCropBoxDOM();
+  }
+
+  function applyAspectRatioToCropBox() {
+    const r = cropState.imgRect;
+    const ratio = cropState.aspectRatio;
+    if (!ratio) return;
+    let w = r.w;
+    let h = w / ratio;
+    if (h > r.h) {
+      h = r.h;
+      w = h * ratio;
+    }
+    cropState.box = {
+      x: r.x + (r.w - w) / 2,
+      y: r.y + (r.h - h) / 2,
+      w,
+      h
+    };
+  }
+
+  function updateCropBoxDOM() {
+    const el = document.getElementById('crop-box');
+    if (!el) return;
+    el.style.left = `${cropState.box.x}px`;
+    el.style.top = `${cropState.box.y}px`;
+    el.style.width = `${cropState.box.w}px`;
+    el.style.height = `${cropState.box.h}px`;
+  }
+
+  function handleCropPointerMove(e) {
+    if (!cropState.dragMode) return;
+    const dx = e.clientX - cropState.dragStart.x;
+    const dy = e.clientY - cropState.dragStart.y;
+    const start = cropState.dragStart.box;
+    const r = cropState.imgRect;
+    const minSize = 40;
+
+    let { x, y, w, h } = start;
+
+    if (cropState.dragMode === 'move') {
+      x = Math.min(Math.max(r.x, start.x + dx), r.x + r.w - start.w);
+      y = Math.min(Math.max(r.y, start.y + dy), r.y + r.h - start.h);
+    } else {
+      if (cropState.dragMode.includes('e')) {
+        w = Math.min(Math.max(minSize, start.w + dx), r.x + r.w - start.x);
+      }
+      if (cropState.dragMode.includes('s')) {
+        h = Math.min(Math.max(minSize, start.h + dy), r.y + r.h - start.y);
+      }
+      if (cropState.dragMode.includes('w')) {
+        const newX = Math.min(Math.max(r.x, start.x + dx), start.x + start.w - minSize);
+        w = start.w + (start.x - newX);
+        x = newX;
+      }
+      if (cropState.dragMode.includes('n')) {
+        const newY = Math.min(Math.max(r.y, start.y + dy), start.y + start.h - minSize);
+        h = start.h + (start.y - newY);
+        y = newY;
+      }
+
+      if (cropState.aspectRatio) {
+        h = w / cropState.aspectRatio;
+        if (y + h > r.y + r.h) {
+          h = r.y + r.h - y;
+          w = h * cropState.aspectRatio;
+        }
+      }
+    }
+
+    cropState.box = { x, y, w, h };
+    updateCropBoxDOM();
+  }
+
+  function saveCroppedImage() {
+    const item = state.selectedFiles.find((f) => f.id === cropState.itemId);
+    if (!item || !cropState.img) return;
+
+    const r = cropState.imgRect;
+    const b = cropState.box;
+    const isSwapped = cropState.rotation === 90 || cropState.rotation === 270;
+    const natW = isSwapped ? cropState.img.naturalHeight : cropState.img.naturalWidth;
+    const natH = isSwapped ? cropState.img.naturalWidth : cropState.img.naturalHeight;
+
+    // Render full-resolution rotated image first
+    const rotCanvas = document.createElement('canvas');
+    rotCanvas.width = natW;
+    rotCanvas.height = natH;
+    const rCtx = rotCanvas.getContext('2d');
+    rCtx.translate(natW / 2, natH / 2);
+    rCtx.rotate((cropState.rotation * Math.PI) / 180);
+    rCtx.drawImage(
+      cropState.img,
+      -cropState.img.naturalWidth / 2,
+      -cropState.img.naturalHeight / 2
+    );
+
+    // Map crop box from stage coordinates to full-res coordinates
+    const scaleX = natW / r.w;
+    const scaleY = natH / r.h;
+    const sx = Math.max(0, Math.round((b.x - r.x) * scaleX));
+    const sy = Math.max(0, Math.round((b.y - r.y) * scaleY));
+    const sw = Math.max(10, Math.round(b.w * scaleX));
+    const sh = Math.max(10, Math.round(b.h * scaleY));
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = sw;
+    outCanvas.height = sh;
+    outCanvas.getContext('2d').drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    const mime = item.file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    outCanvas.toBlob((blob) => {
+      if (!blob) {
+        showToast('Failed to save cropped image.', 'error');
+        return;
+      }
+      if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+      const updatedFile = new File([blob], item.name, { type: mime });
+      item.file = updatedFile;
+      item.size = updatedFile.size;
+      item.thumbUrl = URL.createObjectURL(updatedFile);
+      closeCropModal();
+      renderSelectedFiles();
+      showToast('Photo cropped & updated!', 'success');
+    }, mime, 0.92);
   }
 
   function calculatePricing() {
