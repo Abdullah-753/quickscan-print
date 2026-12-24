@@ -156,8 +156,9 @@
           bw_price: 2.0,
           color_price: 10.0,
           duplex_discount: 0.5,
-          bw_duplex_price: 4.0,
-          color_duplex_price: 9.0,
+          bw_duplex_price: 7.0,
+          color_duplex_price: 15.0,
+          min_double_pages: 2,
           auto_approve_limit: 15,
           billing_interval: 'monthly',
           payment_status: 'Paid',
@@ -515,9 +516,10 @@
   }
 
   function setDuplexMode(isDuplex) {
+    const minDouble = Math.max(2, Number(state.activeShop?.min_double_pages ?? 2));
     const totalPages = state.selectedFiles.reduce((sum, f) => sum + (Number(f.pages) || 1), 0);
-    if (isDuplex && totalPages < 2) {
-      showToast('Double-sided printing requires at least 2 pages.', 'error');
+    if (isDuplex && totalPages < minDouble) {
+      showToast(`Double-sided requires at least ${minDouble} pages.`, 'error');
       state.isDuplex = false;
       document.getElementById('opt-single').classList.add('active');
       document.getElementById('opt-duplex').classList.remove('active');
@@ -1010,42 +1012,56 @@
   function calculatePricing() {
     const shop = state.activeShop;
     const totalPages = state.selectedFiles.reduce((sum, f) => sum + (Number(f.pages) || 1), 0);
+    const minDouble = Math.max(2, Number(shop?.min_double_pages ?? 2));
     if (!shop || totalPages === 0) {
-      return { totalPages: 0, ratePerPage: 0, totalAmount: 0, duplexSheets: 0, oddPages: 0 };
+      return { totalPages: 0, singleRate: 0, doubleRate: 0, totalAmount: 0, duplexSheets: 0, oddPages: 0, minDouble };
     }
 
     const singleRate = state.isColor ? Number(shop.color_price) : Number(shop.bw_price);
+    const doubleRate = state.isColor
+      ? Number(shop.color_duplex_price ?? 15.0)
+      : Number(shop.bw_duplex_price ?? 7.0);
 
-    if (state.isDuplex && totalPages >= 2) {
-      const duplexSheets = Math.floor(totalPages / 2);
-      const oddPages = totalPages % 2;
-      const duplexSheetRate = state.isColor
-        ? Number(shop.color_duplex_price ?? 9.0)
-        : Number(shop.bw_duplex_price ?? 4.0);
-      const perCopyAmount = (duplexSheets * duplexSheetRate) + (oddPages * singleRate);
+    if (state.isDuplex && totalPages >= minDouble) {
+      let duplexSheets = 0;
+      let oddPages = 0;
+      for (const f of state.selectedFiles) {
+        const n = Number(f.pages) || 1;
+        duplexSheets += Math.floor(n / 2);
+        oddPages += n % 2;
+      }
+      const perCopyAmount = (duplexSheets * doubleRate) + (oddPages * singleRate);
       const totalAmount = Number((perCopyAmount * state.copies).toFixed(2));
-      return { totalPages, ratePerPage: duplexSheetRate, totalAmount, duplexSheets, oddPages };
+      return { totalPages, singleRate, doubleRate, totalAmount, duplexSheets, oddPages, minDouble };
     }
 
     const totalAmount = Number((totalPages * state.copies * singleRate).toFixed(2));
-    return { totalPages, ratePerPage: singleRate, totalAmount, duplexSheets: 0, oddPages: 0 };
+    return { totalPages, singleRate, doubleRate, totalAmount, duplexSheets: 0, oddPages: 0, minDouble };
   }
 
   function recalculateCustomerPrice() {
     const totalPagesRaw = state.selectedFiles.reduce((sum, f) => sum + (Number(f.pages) || 1), 0);
+    const minDouble = Math.max(2, Number(state.activeShop?.min_double_pages ?? 2));
     const duplexBtn = document.getElementById('opt-duplex');
-    if (totalPagesRaw < 2) {
+    const minNoteEl = document.getElementById('duplex-min-note');
+
+    if (totalPagesRaw < minDouble) {
       if (state.isDuplex) {
         state.isDuplex = false;
         document.getElementById('opt-single')?.classList.add('active');
         duplexBtn?.classList.remove('active');
       }
       if (duplexBtn) duplexBtn.disabled = true;
-    } else if (duplexBtn) {
-      duplexBtn.disabled = false;
+      if (minNoteEl) {
+        minNoteEl.textContent = `Double-sided requires at least ${minDouble} pages.`;
+        minNoteEl.classList.toggle('hidden', totalPagesRaw === 0);
+      }
+    } else {
+      if (duplexBtn) duplexBtn.disabled = false;
+      if (minNoteEl) minNoteEl.classList.add('hidden');
     }
 
-    const { totalPages, ratePerPage, totalAmount, duplexSheets, oddPages } = calculatePricing();
+    const { totalPages, singleRate, doubleRate, totalAmount, duplexSheets, oddPages } = calculatePricing();
     document.getElementById('total-pages-display').textContent =
       `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`;
     document.getElementById('price-total').textContent = formatINR(totalAmount);
@@ -1054,12 +1070,13 @@
     if (totalPages === 0) {
       breakdownEl.textContent = 'Add files to calculate';
     } else if (state.isDuplex && duplexSheets > 0) {
-      const oddPart = oddPages > 0 ? ` + ${oddPages} odd pg` : '';
-      breakdownEl.textContent =
-        `${duplexSheets} double-sided ${duplexSheets === 1 ? 'sheet' : 'sheets'} (${formatINR(ratePerPage)}/sheet)${oddPart} × ${state.copies}`;
+      const sheetLabel = `${duplexSheets} double ${duplexSheets === 1 ? 'sheet' : 'sheets'} × ${formatINR(doubleRate)}`;
+      const oddLabel = oddPages > 0 ? ` + ${oddPages} single ${oddPages === 1 ? 'page' : 'pages'} × ${formatINR(singleRate)}` : '';
+      const copiesLabel = state.copies > 1 ? ` × ${state.copies} copies` : '';
+      breakdownEl.textContent = `${sheetLabel}${oddLabel}${copiesLabel} = ${formatINR(totalAmount)}`;
     } else {
       breakdownEl.textContent =
-        `${totalPages} pg × ${state.copies} ${state.copies === 1 ? 'copy' : 'copies'} × ${formatINR(ratePerPage)}/pg`;
+        `${totalPages} pg × ${state.copies} ${state.copies === 1 ? 'copy' : 'copies'} × ${formatINR(singleRate)}/pg`;
     }
 
     const submitBtn = document.getElementById('btn-submit-order');
@@ -1778,8 +1795,9 @@
     document.getElementById('set-upi-id').value = s.upi_id;
     document.getElementById('set-bw-price').value = s.bw_price;
     document.getElementById('set-color-price').value = s.color_price;
-    document.getElementById('set-bw-duplex-price').value = s.bw_duplex_price ?? 4.0;
-    document.getElementById('set-color-duplex-price').value = s.color_duplex_price ?? 9.0;
+    document.getElementById('set-bw-duplex-price').value = s.bw_duplex_price ?? 7.0;
+    document.getElementById('set-color-duplex-price').value = s.color_duplex_price ?? 15.0;
+    document.getElementById('set-min-double-pages').value = s.min_double_pages ?? 2;
     document.getElementById('set-duplex-discount').value = s.duplex_discount;
     document.getElementById('set-auto-limit').value = s.auto_approve_limit;
 
@@ -1799,6 +1817,8 @@
       return;
     }
 
+    const minDoublePages = Math.max(2, parseInt(document.getElementById('set-min-double-pages').value, 10) || 2);
+
     const updates = {
       shop_name: document.getElementById('set-shop-name').value.trim(),
       upi_id: document.getElementById('set-upi-id').value.trim(),
@@ -1806,6 +1826,7 @@
       color_price: Number(document.getElementById('set-color-price').value),
       bw_duplex_price: Number(document.getElementById('set-bw-duplex-price').value),
       color_duplex_price: Number(document.getElementById('set-color-duplex-price').value),
+      min_double_pages: minDoublePages,
       duplex_discount: Number(document.getElementById('set-duplex-discount').value),
       auto_approve_limit: autoLimit
     };

@@ -120,9 +120,10 @@
             </button>
             <button type="button" class="option-card" data-duplex="true" id="opt-duplex">
               <div class="option-title">📑 Double-Sided</div>
-              <div class="option-sub" id="opt-duplex-rate">Save ₹0.50 / page</div>
+              <div class="option-sub" id="opt-duplex-rate">B&amp;W ₹7.00/sheet • Color ₹15.00/sheet</div>
             </button>
           </div>
+          <div id="duplex-min-note" class="form-hint hidden" style="color:var(--warning);font-weight:600;"></div>
         </div>
 
         <div class="form-group">
@@ -299,23 +300,27 @@
             </div>
             <div class="form-grid-2">
               <div class="form-group">
-                <label class="form-label" for="set-bw-duplex-price">B&amp;W Double-Sided (₹/sheet)</label>
+                <label class="form-label" for="set-bw-duplex-price">Double-Sided B&amp;W (₹ per 2-page sheet)</label>
                 <input id="set-bw-duplex-price" type="number" step="0.5" min="1" class="input" required />
               </div>
               <div class="form-group">
-                <label class="form-label" for="set-color-duplex-price">Color Double-Sided (₹/sheet)</label>
+                <label class="form-label" for="set-color-duplex-price">Double-Sided Color (₹ per 2-page sheet)</label>
                 <input id="set-color-duplex-price" type="number" step="0.5" min="1" class="input" required />
               </div>
             </div>
             <div class="form-grid-2">
               <div class="form-group">
-                <label class="form-label" for="set-duplex-discount">Legacy Duplex Discount (₹/pg)</label>
-                <input id="set-duplex-discount" type="number" step="0.1" min="0" class="input" required />
+                <label class="form-label" for="set-min-double-pages">Min Pages for Double-Sided Print</label>
+                <input id="set-min-double-pages" type="number" step="1" min="2" class="input" required />
               </div>
               <div class="form-group">
                 <label class="form-label" for="set-auto-limit">Auto-Approve Limit (max 15 pgs)</label>
                 <input id="set-auto-limit" type="number" step="1" min="0" max="15" class="input" required />
               </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-duplex-discount">Legacy Duplex Discount (₹/pg)</label>
+              <input id="set-duplex-discount" type="number" step="0.1" min="0" class="input" required />
             </div>
             <button type="submit" class="btn btn-primary btn-lg">Save Shop Settings</button>
           </form>
